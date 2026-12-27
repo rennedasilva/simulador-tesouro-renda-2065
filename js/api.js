@@ -1,12 +1,15 @@
 // ---- BCB SGS (séries temporais) ----
-// Retorna o último valor da série. API suporta CORS nativamente.
+// Retorna o valor mais recente da série. API suporta CORS nativamente.
+// Pede 5 valores porque "ultimos/1" às vezes responde 304 sem corpo; a ordem
+// da resposta varia, então o mais recente é escolhido pela data.
 async function bcbSgs(codigo) {
-  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${codigo}/dados/ultimos/1?formato=json`;
+  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${codigo}/dados/ultimos/5?formato=json`;
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`BCB SGS ${codigo}: HTTP ${res.status}`);
   const arr = await res.json();
   if (!arr.length) throw new Error(`BCB SGS ${codigo}: resposta vazia`);
-  const last = arr[arr.length - 1];
+  const iso  = (r) => r.data.split('/').reverse().join('-');   // dd/mm/aaaa -> aaaa-mm-dd
+  const last = arr.reduce((a, b) => (iso(b) > iso(a) ? b : a));
   return { valor: parseFloat(last.valor.replace(',', '.')), data: last.data };
 }
 
@@ -60,6 +63,13 @@ async function fetchDolar() {
 // com Playwright + stealth, captura a taxa do site oficial e commita data/rate.json.
 // Se o fetch falhar ou o arquivo não existir, cai silenciosamente para o localStorage.
 
+// Acima disso a taxa é sinalizada como desatualizada (folga para fins de semana e feriados).
+const RATE_MAX_DIAS = 5;
+
+function diasDesde(isoDate) {
+  return Math.floor((Date.now() - new Date(`${isoDate}T00:00:00`)) / 86_400_000);
+}
+
 async function fetchLiveRate() {
   try {
     const res = await fetch('data/rate.json', { signal: AbortSignal.timeout(5000) });
@@ -69,11 +79,13 @@ async function fetchLiveRate() {
 
     const taxaStr = d.taxa.toFixed(2).replace('.', ',');
 
-    $('dotTesouro').className = 'dot ok';
+    const antiga  = !(diasDesde(d.data) <= RATE_MAX_DIAS);   // data ausente/inválida conta como antiga
+
+    $('dotTesouro').className = antiga ? 'dot old' : 'dot ok';
     $('valTesouro').innerHTML = `IPCA + ${taxaStr}<span class="unit">%</span>`;
     $('metaTesouro').innerHTML =
-      `automático · ${d.data} · <a href="${TESOURO_URL}" target="_blank" rel="noopener">conferir</a>`;
-    $('hintContratada').textContent = `ao vivo ${taxaStr}%`;
+      `${antiga ? 'desatualizada' : 'automático'} · ${d.data} · <a href="${TESOURO_URL}" target="_blank" rel="noopener">conferir</a>`;
+    $('hintContratada').textContent = `${antiga ? 'desatualizada' : 'ao vivo'} ${taxaStr}%`;
 
     if (!window._userTouchedRates) {
       $('contratada').value = taxaStr;

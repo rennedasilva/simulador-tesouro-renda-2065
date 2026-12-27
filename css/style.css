@@ -67,6 +67,7 @@ h1 .year { font-style: italic; font-weight: 300; }
 .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 .dot.ok   { background: var(--green); }
 .dot.err  { background: var(--red); }
+.dot.old  { background: var(--gold); }
 .dot.man  { background: var(--muted); }
 .dot.load { background: var(--gold); animation: pulse 1.1s ease-in-out infinite; }
 @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
